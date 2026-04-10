@@ -63,7 +63,71 @@ curl http://127.0.0.1:8082/v1/messages \
 
 ## Run as a Service (macOS)
 
-To keep the proxy running persistently, create a launchd plist at `~/Library/LaunchAgents/com.claude-proxy.plist`. See the [troubleshooting skill](https://github.com/John-Rood/claude-proxy/wiki) for details.
+To keep the proxy running persistently, create a launchd plist at `~/Library/LaunchAgents/com.claude-proxy.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.claude-proxy</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/path/to/node</string>
+        <string>/path/to/claude-proxy/index.js</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/path/to/claude-proxy</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/tmp/claude-proxy-stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/claude-proxy-stderr.log</string>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+</dict>
+</plist>
+```
+
+Replace `/path/to/node` with your node binary path (`which node`) and `/path/to/claude-proxy` with where you cloned this repo.
+
+```bash
+launchctl load ~/Library/LaunchAgents/com.claude-proxy.plist
+```
+
+The proxy will auto-restart on crash and start on boot.
+
+## OpenClaw Skill (Troubleshooting)
+
+This repo includes an [OpenClaw](https://github.com/openclaw/openclaw) skill for automated troubleshooting. If you're using OpenClaw and the proxy stops working, the skill walks your agent through diagnosing and fixing common issues (baseUrl overwrites, auth token cycling, Keychain sync, etc).
+
+### Install the skill
+
+Copy the skill folder into your OpenClaw workspace:
+
+```bash
+cp -r skills/anthropic-sub-proxy ~/.openclaw/workspace/skills/
+```
+
+Or if your workspace is in a different location:
+
+```bash
+cp -r skills/anthropic-sub-proxy /path/to/your/openclaw/workspace/skills/
+```
+
+That's it — OpenClaw will automatically detect the skill and use it when proxy-related issues come up.
 
 ## License
 
