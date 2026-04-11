@@ -269,3 +269,65 @@ OpenClaw updates wipe the `models.generated.js` patch. After any update:
 1. Re-run the sed patch from step 3
 2. Restart OpenClaw
 3. Verify with a test message
+
+## ⚠️ Lesson Learned: Key Configuration (2026-04-11)
+
+**The canonical key store is `auth-profiles.json`, NOT env vars.**
+
+When setting up or changing Anthropic keys for the proxy:
+
+### DO THIS FIRST
+```bash
+# Find the auth-profiles file
+find ~/.openclaw -name "auth-profiles.json" -not -path "*/browser/*"
+# → ~/.openclaw/agents/main/agent/auth-profiles.json
+
+# Read it — this is where the actual key lives
+cat ~/.openclaw/agents/main/agent/auth-profiles.json
+```
+
+### Edit the key directly in auth-profiles.json
+The `anthropic:default` profile's `key` field is what OpenClaw actually sends. Change it there.
+
+```python
+# Example: swap to subscription key as primary, paid key as backup
+import json
+with open('~/.openclaw/agents/main/agent/auth-profiles.json') as f:
+    data = json.load(f)
+
+# Set subscription key as default
+data['profiles']['anthropic:default'] = {
+    "type": "api_key",
+    "provider": "anthropic", 
+    "key": "<subscription-key>"
+}
+
+# Add paid key as backup
+data['profiles']['anthropic:backup'] = {
+    "type": "api_key",
+    "provider": "anthropic",
+    "key": "<paid-api-key>"
+}
+```
+
+Then update `openclaw.json` auth order:
+```json
+"anthropic": ["anthropic:default", "anthropic:backup"]
+```
+
+One gateway restart. Done.
+
+### What DOESN'T work (or is unnecessary)
+- ❌ `~/.openclaw/.env` with `ANTHROPIC_API_KEY` — auth-profiles.json takes priority
+- ❌ `OPENCLAW_LIVE_ANTHROPIC_KEYS` env var — same, auth-profiles wins
+- ❌ Adding vars to launchd plist — auth-profiles.json is checked first
+- ❌ Searching macOS Keychain — OpenClaw doesn't store Anthropic keys there
+- ❌ Restarting the proxy with debug logging mid-tool-call — kills your own connection
+
+### How key resolution actually works
+1. OpenClaw reads `auth-profiles.json` → finds `anthropic:default` → gets `key` field
+2. Passes key to pi-ai as `options.apiKey`
+3. pi-ai sends it via `x-api-key` header to the proxy (baseUrl from models.generated.js)
+4. Proxy adds Claude Code envelope → forwards to Anthropic with the same key
+
+**Trace the path BEFORE touching anything. Don't gunshoot env vars hoping one sticks.**
